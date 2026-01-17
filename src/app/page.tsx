@@ -1,65 +1,181 @@
-import Image from "next/image";
+"use client";
 
-export default function Home() {
+import React, { useMemo, useState } from "react";
+
+type ApiResponse =
+  | {
+      overall: {
+        ticker: string;
+        avgScore: number;
+        label: "Bullish" | "Bearish" | "Neutral";
+        articlesUsed: number;
+        articlesReturned: number;
+      };
+      articles: Array<{
+        title: string;
+        url: string;
+        time_published: string;
+        source: string;
+        summary: string;
+        score: number | null;
+        label: string;
+      }>;
+    }
+  | { error: string; ticker?: string; detail?: string };
+
+function fmtScore(n: number) {
+  const sign = n > 0 ? "+" : "";
+  return `${sign}${n.toFixed(3)}`;
+}
+
+export default function Page() {
+  const [ticker, setTicker] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [data, setData] = useState<ApiResponse | null>(null);
+
+  const sentimentClass = useMemo(() => {
+    if (!data || "error" in data) return "text-slate-200";
+    if (data.overall.label === "Bullish") return "text-green-400";
+    if (data.overall.label === "Bearish") return "text-red-400";
+    return "text-yellow-300";
+  }, [data]);
+
+  async function analyze() {
+    const t = ticker.trim().toUpperCase();
+    if (!t) return;
+
+    setLoading(true);
+    setData(null);
+
+    try {
+      const r = await fetch(
+        `/api/sentiment?ticker=${encodeURIComponent(t)}&limit=50`,
+        {
+          cache: "no-store",
+        },
+      );
+      const json = (await r.json()) as ApiResponse;
+      setData(json);
+    } finally {
+      setLoading(false);
+    }
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex min-h-screen w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the page.tsx file.
+    <main className="min-h-screen bg-slate-950 text-slate-100 px-4 py-10">
+      <div className="mx-auto w-full max-w-3xl space-y-6">
+        <header className="space-y-2">
+          <h1 className="text-2xl font-semibold">
+            Stock Sentiment (News-Based)
           </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
-            >
-              Learning
-            </a>{" "}
-            center.
+          <p className="text-sm text-slate-400">
+            Sentiment derived from Alpha Vantage market news + sentiment
+            metadata, aggregated across recent articles.
           </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            <Image
-              className="dark:invert"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={16}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            Documentation
-          </a>
-        </div>
-      </main>
-    </div>
+        </header>
+
+        <section className="rounded-2xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+          <div className="flex flex-col sm:flex-row gap-3 sm:items-end">
+            <label className="flex-1 text-sm">
+              Ticker
+              <input
+                value={ticker}
+                onChange={(e) => setTicker(e.target.value)}
+                className="mt-1 w-full rounded-md border border-slate-700 bg-slate-950 px-3 py-2"
+                placeholder="Enter Ticker Symbol (e.g. AAPL)"
+              />
+            </label>
+
+            <button
+              onClick={analyze}
+              disabled={loading}
+              className="rounded-md bg-sky-600 px-4 py-2 text-sm font-medium disabled:opacity-60"
+            >
+              {loading ? "Loading…" : "Analyze"}
+            </button>
+          </div>
+
+          {!data && !loading && (
+            <p className="text-sm text-slate-400">
+              Run analysis to view results.
+            </p>
+          )}
+
+          {data && "error" in data && (
+            <div className="rounded-xl border border-red-900/60 bg-red-950/40 p-3">
+              <p className="text-sm text-red-200">Error: {data.error}</p>
+              {data.detail ? (
+                <p className="text-xs text-red-300 mt-1">{data.detail}</p>
+              ) : null}
+            </div>
+          )}
+
+          {data && !("error" in data) && (
+            <div className="rounded-xl border border-slate-800 bg-slate-950/50 p-4 space-y-2">
+              <div className="flex flex-wrap items-baseline gap-3">
+                <span className="text-xs uppercase tracking-wide text-slate-500">
+                  Overall
+                </span>
+                <span className={`text-xl font-bold ${sentimentClass}`}>
+                  {data.overall.label}
+                </span>
+                <span className="text-sm text-slate-300">
+                  Score:{" "}
+                  <span className="font-mono">
+                    {fmtScore(data.overall.avgScore)}
+                  </span>
+                </span>
+              </div>
+              <p className="text-xs text-slate-500">
+                Articles used: {data.overall.articlesUsed} (returned:{" "}
+                {data.overall.articlesReturned})
+              </p>
+            </div>
+          )}
+        </section>
+
+        {data && !("error" in data) && (
+          <section className="space-y-3">
+            <h2 className="text-lg font-semibold">Top Articles</h2>
+            <div className="space-y-3">
+              {data.articles.map((a, idx) => (
+                <article
+                  key={a.url + idx}
+                  className="rounded-2xl border border-slate-800 bg-slate-900/50 p-4"
+                >
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400">
+                    <span>{a.source || "Source"}</span>
+                    {a.time_published ? <span>•</span> : null}
+                    {a.time_published ? (
+                      <span className="font-mono">{a.time_published}</span>
+                    ) : null}
+                    <span>•</span>
+                    <span className="font-mono">
+                      {a.score == null
+                        ? "score: n/a"
+                        : `score: ${fmtScore(a.score)}`}
+                    </span>
+                    <span className="text-slate-300">({a.label})</span>
+                  </div>
+
+                  <a
+                    href={a.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-2 block text-base font-medium hover:underline"
+                  >
+                    {a.title}
+                  </a>
+
+                  {a.summary ? (
+                    <p className="mt-2 text-sm text-slate-300">{a.summary}</p>
+                  ) : null}
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </main>
   );
 }
